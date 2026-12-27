@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RMA &amp; Return Tracker — Open Access (Demo + Supabase)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS v2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: { 50: '#eff6ff', 100: '#dbeafe', 600: '#2563eb', 700: '#1d4ed8' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .table-scroll::-webkit-scrollbar { height: 6px; }
+    .table-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 9999px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .toast-enter { animation: slideIn 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Open Access Warning Banner -->
+  <div class="bg-amber-100 border-b border-amber-300 text-amber-950">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-xs">
+      <div class="flex items-start sm:items-center gap-2">
+        <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-white font-bold text-[10px] shrink-0 mt-0.5 sm:mt-0">!</span>
+        <p class="font-medium">
+          <strong>Open Access Mode:</strong> No login is required. Anyone with this link can view, add, update, or delete RMA cases.
+        </p>
+      </div>
+      <span class="text-[11px] text-amber-800 font-semibold whitespace-nowrap">Testing / Pilot Build Only</span>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between py-3 gap-3">
+        <!-- Brand + Mode Toggle -->
+        <div class="flex flex-wrap items-center justify-between lg:justify-start gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-base font-bold tracking-tight text-slate-900 leading-tight">
+                TrackRMA <span class="text-blue-600">MY</span>
+              </h1>
+              <p class="text-[11px] text-slate-500">Open Access • Warehouse Return Portal</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="mode-badge" class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-800">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+              Demo Mode
+            </span>
+            <button
+              id="mode-toggle-btn"
+              type="button"
+              onclick="toggleBackendMode()"
+              class="px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition"
+              title="Switch between Demo Mode and Live Supabase"
+            >
+              Switch Mode
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabs + Connect Supabase -->
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <nav class="flex items-center bg-slate-100 p-1 rounded-xl" aria-label="Main Tabs">
+            <button id="tab-dashboard" type="button" onclick="switchTab('dashboard')"
+              class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition bg-white text-slate-900 shadow-sm">
+              Dashboard
+            </button>
+            <button id="tab-new" type="button" onclick="switchTab('new')"
+              class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+              + Intake Form
+            </button>
+          </nav>
+
+          <button type="button" onclick="openSupabaseModal()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-700 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            </svg>
+            Connect Supabase
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- Inline Error Alert (e.g., missing Supabase table/bucket/RLS) -->
+    <div id="error-banner" class="hidden mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 flex items-start justify-between gap-3">
+      <div>
+        <p class="font-semibold">Backend Notice</p>
+        <p id="error-banner-text" class="text-xs mt-0.5 text-red-700"></p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="openSupabaseModal()" class="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700">
+          Setup SQL
+        </button>
+        <button type="button" onclick="hideErrorBanner()" class="text-xs font-semibold text-red-700 hover:underline">
+          Dismiss
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 1: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">RMA Dashboard</h2>
+          <p class="text-sm text-slate-500">Live status tracking, aging alerts (&gt; 7 days), photo inspection, and CSV export.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" onclick="loadCases()"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition">
+            Refresh
+          </button>
+          <button type="button" onclick="exportToCSV()"
+            class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Export CSV
+          </button>
+          <button type="button" onclick="switchTab('new')"
+            class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition">
+            + New Return
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+          <p class="text-xs sm:text-sm font-medium text-slate-500">Total Cases</p>
+          <p id="kpi-total" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-2">0</p>
+          <p class="text-xs text-slate-400 mt-1">All logged RMA cases</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+          <p class="text-xs sm:text-sm font-medium text-blue-700">Open / In Progress</p>
+          <p id="kpi-open" class="text-2xl sm:text-3xl font-bold text-blue-600 mt-2">0</p>
+          <p class="text-xs text-slate-400 mt-1">Active returns</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-red-200 p-4 sm:p-5 shadow-sm ring-1 ring-red-50">
+          <p class="text-xs sm:text-sm font-medium text-red-700">Aging (&gt; 7 Days)</p>
+          <p id="kpi-aging" class="text-2xl sm:text-3xl font-bold text-red-600 mt-2">0</p>
+          <p class="text-xs text-red-500 mt-1">Needs SLA follow-up</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+          <p class="text-xs sm:text-sm font-medium text-emerald-700">Completed</p>
+          <p id="kpi-completed" class="text-2xl sm:text-3xl font-bold text-emerald-600 mt-2">0</p>
+          <p class="text-xs text-slate-400 mt-1">Status: Done</p>
+        </div>
+      </div>
+
+      <!-- Search, Filters & Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-col md:flex-row gap-3">
+          <input id="search-input" type="text" oninput="renderTable()"
+            placeholder="Search RMA #, Serial / IMEI, Model, or Fault..."
+            class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          <select id="filter-status" onchange="renderTable()"
+            class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+            <option value="ALL">All Statuses</option>
+            <option value="Received">Received</option>
+            <option value="Checking">Checking</option>
+            <option value="Sent to Supplier">Sent to Supplier</option>
+            <option value="Done">Done</option>
+          </select>
+          <select id="filter-channel" onchange="renderTable()"
+            class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+            <option value="ALL">All Channels</option>
+            <option value="Open Distribution">Open Distribution</option>
+            <option value="Maxis">Maxis</option>
+            <option value="Telco">Telco</option>
+            <option value="Dealer">Dealer</option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-left border-collapse min-w-[940px]">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider font-semibold text-slate-500">
+                <th class="py-3 px-4">Photo</th>
+                <th class="py-3 px-4">RMA # / Serial (IMEI)</th>
+                <th class="py-3 px-4">Model &amp; Channel</th>
+                <th class="py-3 px-4">Fault Reason</th>
+                <th class="py-3 px-4">Days Open</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="rma-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <div id="empty-state" class="hidden py-12 text-center">
+          <p class="text-sm font-semibold text-slate-700">No RMA cases match your filters</p>
+          <p class="text-xs text-slate-400 mt-1">Try clearing filters or log a new return.</p>
+        </div>
+
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span id="table-count">Showing 0 cases</span>
+          <span id="data-source-note">Source: Demo Mode</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: INTAKE FORM ==================== -->
+    <section id="view-new" class="hidden max-w-2xl mx-auto">
+      <div class="mb-5">
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Intake Form</h2>
+        <p class="text-sm text-slate-500">Log a returned device with barcode scan simulation, status, and damage photo.</p>
+      </div>
+
+      <form id="new-return-form" onsubmit="handleFormSubmit(event)" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+        <!-- RMA Number (auto-generatable) -->
+        <div>
+          <label for="input-rma" class="block text-sm font-semibold text-slate-800 mb-1.5">RMA Number <span class="text-red-500">*</span></label>
+          <div class="flex gap-2">
+            <input id="input-rma" type="text" required
+              class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+            <button type="button" onclick="generateNextRmaNumber()"
+              class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition whitespace-nowrap">
+              Auto-Generate
+            </button>
+          </div>
+        </div>
+
+        <!-- Serial / IMEI + Scan Barcode -->
+        <div>
+          <label for="input-serial" class="block text-sm font-semibold text-slate-800 mb-1.5">Serial / IMEI <span class="text-red-500">*</span></label>
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <input id="input-serial" type="text" required placeholder="e.g. 356938104829112"
+              class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+            <button type="button" onclick="openScannerModal()"
+              class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition whitespace-nowrap">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14" />
+              </svg>
+              Scan Barcode
+            </button>
+          </div>
+        </div>
+
+        <!-- Model -->
+        <div>
+          <label for="input-model" class="block text-sm font-semibold text-slate-800 mb-1.5">Model <span class="text-red-500">*</span></label>
+          <input id="input-model" type="text" required placeholder="e.g. iPhone 15 Pro 256GB"
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+        </div>
+
+        <!-- Channel, Fault Reason & Status -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label for="input-channel" class="block text-sm font-semibold text-slate-800 mb-1.5">Channel</label>
+            <select id="input-channel"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="Open Distribution">Open Distribution</option>
+              <option value="Maxis">Maxis</option>
+              <option value="Telco">Telco</option>
+              <option value="Dealer">Dealer</option>
+            </select>
+          </div>
+          <div>
+            <label for="input-fault" class="block text-sm font-semibold text-slate-800 mb-1.5">Fault Reason</label>
+            <select id="input-fault"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="Dead on Arrival">Dead on Arrival</option>
+              <option value="Cracked Screen">Cracked Screen</option>
+              <option value="Battery Fault">Battery Fault</option>
+              <option value="Charging Port">Charging Port</option>
+              <option value="Camera Issue">Camera Issue</option>
+              <option value="Software/Bootloop">Software/Bootloop</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="input-status" class="block text-sm font-semibold text-slate-800 mb-1.5">Status</label>
+            <select id="input-status"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <option value="Received">Received</option>
+              <option value="Checking">Checking</option>
+              <option value="Sent to Supplier">Sent to Supplier</option>
+              <option value="Done">Done</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Photo Upload + Preview -->
+        <div>
+          <label class="block text-sm font-semibold text-slate-800 mb-1.5">Photo Upload (Optional)</label>
+          <div class="flex flex-wrap items-center gap-4">
+            <label for="input-photo"
+              class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 hover:border-blue-400 text-sm font-medium text-slate-700 transition">
+              <svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              Upload / Snap Photo
+              <input id="input-photo" type="file" accept="image/*" onchange="handlePhotoPreview(event)" class="hidden" />
+            </label>
+
+            <div id="photo-preview-wrapper" class="hidden items-center gap-3">
+              <img id="photo-preview-img" src="" alt="Preview" class="w-16 h-16 rounded-xl object-cover border border-slate-200 shadow-sm" />
+              <button type="button" onclick="clearPhotoPreview()" class="text-xs font-semibold text-red-600 hover:underline">Remove</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notes -->
+        <div>
+          <label for="input-notes" class="block text-sm font-semibold text-slate-800 mb-1.5">Notes (Optional)</label>
+          <textarea id="input-notes" rows="3" placeholder="Box condition, missing cable, customer remark..."
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"></textarea>
+        </div>
+
+        <!-- Submit -->
+        <div class="pt-2 flex flex-col-reverse sm:flex-row gap-3">
+          <button type="button" onclick="switchTab('dashboard')"
+            class="w-full sm:w-auto px-5 py-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
+            Cancel
+          </button>
+          <button id="submit-btn" type="submit"
+            class="flex-1 py-3 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition">
+            Save Return Case
+          </button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- ==================== CONNECT SUPABASE MODAL ==================== -->
+  <div id="supabase-modal" onclick="closeSupabaseModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 sticky top-0 bg-white z-10">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Connect Supabase (Open Access)</h3>
+          <p class="text-xs text-slate-500">Paste Project URL &amp; Anon/Publishable Key. Saved in localStorage.</p>
+        </div>
+        <button type="button" onclick="closeSupabaseModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div>
+          <label for="cfg-url" class="block text-xs font-semibold text-slate-700 mb-1">Supabase Project URL</label>
+          <input id="cfg-url" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+        </div>
+        <div>
+          <label for="cfg-key" class="block text-xs font-semibold text-slate-700 mb-1">Supabase Anon / Publishable Key</label>
+          <textarea id="cfg-key" rows="2" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"></textarea>
+        </div>
+
+        <p id="settings-feedback" class="hidden text-xs font-medium rounded-xl px-3 py-2 border"></p>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" onclick="clearSupabaseConfig()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 transition">
+            Clear / Reset
+          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="testSupabaseConnection()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+              Test Connection
+            </button>
+            <button type="button" onclick="saveAndConnectSupabase()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white transition">
+              Save &amp; Switch to Live
+            </button>
+          </div>
+        </div>
+
+        <!-- Open-Access SQL Section -->
+        <div class="pt-3 border-t border-slate-200 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-bold text-slate-800">Open-Access SQL (Anon Read/Write for Testing)</h4>
+              <p class="text-[11px] text-slate-500">Run in Supabase SQL Editor. Allows anonymous access without auth.</p>
+            </div>
+            <button type="button" onclick="copyOpenAccessSQL()"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition whitespace-nowrap">
+              Copy Open-Access SQL
+            </button>
+          </div>
+          <pre id="open-access-sql" class="p-3 rounded-xl bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed">CREATE TABLE IF NOT EXISTS public.rma_cases (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  rma_number text UNIQUE NOT NULL,
+  serial_number text NOT NULL,
+  model text NOT NULL,
+  channel text DEFAULT 'Open Distribution',
+  fault_reason text NOT NULL,
+  status text NOT NULL DEFAULT 'Received'
+    CHECK (status IN ('Received', 'Checking', 'Sent to Supplier', 'Done')),
+  notes text,
+  photo_url text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.rma_cases ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Open access rma_cases" ON public.rma_cases;
+CREATE POLICY "Open access rma_cases"
+  ON public.rma_cases FOR ALL
+  TO anon, authenticated
+  USING (true)
+  WITH CHECK (true);
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('rma-photos', 'rma-photos', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Open access rma-photos" ON storage.objects;
+CREATE POLICY "Open access rma-photos"
+  ON storage.objects FOR ALL
+  TO anon, authenticated
+  USING (bucket_id = 'rma-photos')
+  WITH CHECK (bucket_id = 'rma-photos');</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SIMULATED BARCODE SCANNER MODAL ==================== -->
+  <div id="scanner-modal" onclick="closeScannerModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900">Simulated Barcode Scanner</h3>
+        <button type="button" onclick="closeScannerModal()" class="text-slate-400 hover:text-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-5 text-center space-y-4">
+        <div class="relative mx-auto w-full h-40 rounded-2xl bg-slate-900 flex flex-col items-center justify-center overflow-hidden border-2 border-blue-500">
+          <div class="w-4/5 h-0.5 bg-red-500 shadow-[0_0_12px_#ef4444] animate-pulse"></div>
+          <p class="text-xs text-slate-300 mt-4">Tap below to capture a sample IMEI/Serial</p>
+        </div>
+        <button type="button" onclick="applySimulatedScan()"
+          class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
+          Capture Sample Barcode
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PHOTO LIGHTBOX MODAL ==================== -->
+  <div id="photo-modal" onclick="closePhotoModal()" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+        <div>
+          <h3 id="modal-title" class="text-sm font-bold text-slate-900">Device Photo</h3>
+          <p id="modal-subtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button type="button" onclick="closePhotoModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-4 bg-slate-50 flex flex-col items-center">
+        <img id="modal-img" src="" alt="RMA photo" class="w-full max-h-[380px] object-contain rounded-xl border border-slate-200 bg-white" />
+        <p id="modal-notes" class="text-xs text-slate-600 mt-3 w-full bg-white p-3 rounded-xl border border-slate-200"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const STORAGE_KEY_URL = 'trackrma_open_supabase_url';
+    const STORAGE_KEY_KEY = 'trackrma_open_supabase_key';
+    const STORAGE_KEY_DEMO = 'trackrma_open_demo_cases';
+
+    let supabaseClient = null;
+    let appMode = 'demo'; // 'demo' | 'live'
+    let rmaCases = [];
+    let uploadedFile = null;
+    let uploadedDataUrl = null;
+    let scanIndex = 0;
+
+    function createThumb(label, bgHex, accentHex) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220" viewBox="0 0 320 220">
+        <rect width="320" height="220" fill="${bgHex}"/>
+        <rect x="108" y="26" width="104" height="168" rx="16" fill="#fff" stroke="${accentHex}" stroke-width="4"/>
+        <text x="160" y="114" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="700" fill="${accentHex}" text-anchor="middle">${label}</text>
+      </svg>`;
+      return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+    }
+
+    function daysAgoISO(days) {
+      return new Date(Date.now() - days * 86400000).toISOString();
+    }
+
+    function getDaysOpen(createdAt) {
+      const diff = Date.now() - new Date(createdAt).getTime();
+      return Math.max(0, Math.floor(diff / 86400000));
+    }
+
+    // 5 realistic Malaysian device return/RMA cases
+    function getSeedDemoCases() {
+      return [
+        {
+          id: 'demo-1', rma_number: 'RMA-2026-2001', serial_number: '356938104829112',
+          model: 'iPhone 15 Pro', channel: 'Maxis', fault_reason: 'Battery Fault',
+          status: 'Sent to Supplier', created_at: daysAgoISO(15),
+          notes: 'Rapid drain reported in KLCC branch. Escalated to authorised service depot.',
+          photo_url: createThumb('iPhone 15 Pro', '#fef2f2', '#dc2626')
+        },
+        {
+          id: 'demo-2', rma_number: 'RMA-2026-2002', serial_number: '354812098734210',
+          model: 'Samsung Galaxy S24', channel: 'Open Distribution', fault_reason: 'Cracked Screen',
+          status: 'Checking', created_at: daysAgoISO(9),
+          notes: 'Glass crack on bottom edge logged at Shah Alam receiving bay.',
+          photo_url: createThumb('Galaxy S24', '#fff7ed', '#ea580c')
+        },
+        {
+          id: 'demo-3', rma_number: 'RMA-2026-2003', serial_number: '861920054418903',
+          model: 'Xiaomi 14T', channel: 'Dealer', fault_reason: 'Dead on Arrival',
+          status: 'Received', created_at: daysAgoISO(4),
+          notes: 'DOA within 24h of unboxing. Accessories verified intact.',
+          photo_url: createThumb('Xiaomi 14T', '#eff6ff', '#2563eb')
+        },
+        {
+          id: 'demo-4', rma_number: 'RMA-2026-2004', serial_number: '867710293847561',
+          model: 'Oppo Reno12', channel: 'Telco', fault_reason: 'Charging Port',
+          status: 'Received', created_at: daysAgoISO(2),
+          notes: 'Loose USB-C cable connection during bench inspection.',
+          photo_url: createThumb('Oppo Reno12', '#faf5ff', '#7c3aed')
+        },
+        {
+          id: 'demo-5', rma_number: 'RMA-2026-2005', serial_number: '359182736455019',
+          model: 'Pixel 9', channel: 'Open Distribution', fault_reason: 'Camera Issue',
+          status: 'Done', created_at: daysAgoISO(11),
+          notes: 'Unit replaced under warranty and closed.',
+          photo_url: createThumb('Pixel 9', '#ecfdf5', '#059669')
+        }
+      ];
+    }
+
+    const sampleScans = [
+      { serial: '359102847561029', model: 'iPhone 15 Pro' },
+      { serial: '357821904312887', model: 'Samsung Galaxy S24' },
+      { serial: '867410093281745', model: 'Xiaomi 14T' },
+      { serial: '865209184736211', model: 'Oppo Reno12' },
+      { serial: '354491029384756', model: 'Pixel 9' }
+    ];
+
+    const statusStyles = {
+      'Received': 'bg-blue-50 text-blue-700 border-blue-200',
+      'Checking': 'bg-amber-50 text-amber-700 border-amber-200',
+      'Sent to Supplier': 'bg-purple-50 text-purple-700 border-purple-200',
+      'Done': 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    };
+
+    function showErrorBanner(msg) {
+      document.getElementById('error-banner-text').textContent = msg;
+      document.getElementById('error-banner').classList.remove('hidden');
+    }
+
+    function hideErrorBanner() {
+      document.getElementById('error-banner').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // SUPABASE CONFIG & MODE
+    // =========================================================================
+    function getSavedConfig() {
+      return {
+        url: localStorage.getItem(STORAGE_KEY_URL) || '',
+        key: localStorage.getItem(STORAGE_KEY_KEY) || ''
+      };
+    }
+
+    function buildClient(url, key) {
+      if (!url || !key || !window.supabase) return null;
+      return window.supabase.createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+    }
+
+    function updateModeUI() {
+      const badge = document.getElementById('mode-badge');
+      const note = document.getElementById('data-source-note');
+      if (appMode === 'live') {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-800';
+        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Live • Supabase';
+        note.textContent = 'Source: Live Supabase (public.rma_cases, no auth)';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-800';
+        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span>Demo Mode';
+        note.textContent = 'Source: Demo Mode (localStorage)';
+      }
+    }
+
+    function toggleBackendMode() {
+      if (appMode === 'demo') {
+        const { url, key } = getSavedConfig();
+        if (!url || !key) {
+          openSupabaseModal();
+          showSettingsFeedback('Enter your Supabase URL & Key to switch to Live mode.', false);
+          return;
+        }
+        supabaseClient = buildClient(url, key);
+        appMode = 'live';
+        updateModeUI();
+        loadCases();
+      } else {
+        appMode = 'demo';
+        hideErrorBanner();
+        loadDemoCases();
+        updateModeUI();
+        renderAll();
+        showToast('Switched to Demo Mode', 'info');
+      }
+    }
+
+    function openSupabaseModal() {
+      const { url, key } = getSavedConfig();
+      document.getElementById('cfg-url').value = url;
+      document.getElementById('cfg-key').value = key;
+      document.getElementById('settings-feedback').classList.add('hidden');
+      const m = document.getElementById('supabase-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function closeSupabaseModal() {
+      const m = document.getElementById('supabase-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    function showSettingsFeedback(msg, ok) {
+      const el = document.getElementById('settings-feedback');
+      el.textContent = msg;
+      el.className = `text-xs font-medium rounded-xl px-3 py-2 border ${ok ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}`;
+    }
+
+    async function saveAndConnectSupabase() {
+      const url = document.getElementById('cfg-url').value.trim();
+      const key = document.getElementById('cfg-key').value.trim();
+      if (!url || !key) {
+        showSettingsFeedback('Please provide both Project URL and Anon/Publishable Key.', false);
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY_URL, url);
+      localStorage.setItem(STORAGE_KEY_KEY, key);
+      supabaseClient = buildClient(url, key);
+      appMode = 'live';
+      updateModeUI();
+      closeSupabaseModal();
+      await loadCases();
+      showToast('Connected to Live Supabase', 'success');
+    }
+
+    function clearSupabaseConfig() {
+      localStorage.removeItem(STORAGE_KEY_URL);
+      localStorage.removeItem(STORAGE_KEY_KEY);
+      document.getElementById('cfg-url').value = '';
+      document.getElementById('cfg-key').value = '';
+      supabaseClient = null;
+      appMode = 'demo';
+      hideErrorBanner();
+      loadDemoCases();
+      updateModeUI();
+      renderAll();
+      showSettingsFeedback('Cleared keys and reverted to Demo Mode.', true);
+    }
+
+    async function testSupabaseConnection() {
+      const url = document.getElementById('cfg-url').value.trim();
+      const key = document.getElementById('cfg-key').value.trim();
+      if (!url || !key) {
+        showSettingsFeedback('Enter Project URL and Anon Key first.', false);
+        return;
+      }
+      try {
+        const temp = buildClient(url, key);
+        const { error } = await temp.from('rma_cases').select('id').limit(1);
+        if (error) {
+          showSettingsFeedback('Query error: ' + error.message + ' (Did you run the Open-Access SQL?)', false);
+        } else {
+          showSettingsFeedback('Connected! public.rma_cases is reachable.', true);
+        }
+      } catch (err) {
+        showSettingsFeedback('Connection failed: ' + err.message, false);
+      }
+    }
+
+    function copyOpenAccessSQL() {
+      const sql = document.getElementById('open-access-sql').textContent;
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = sql;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Open-Access SQL copied to clipboard', 'success');
+      } catch (e) {
+        showToast('Copy failed — select and copy manually', 'error');
+      }
+    }
+
+    // =========================================================================
+    // DATA LOAD, CREATE, UPDATE, DELETE
+    // =========================================================================
+    function loadDemoCases() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_DEMO);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            rmaCases = parsed;
+            return;
+          }
+        }
+      } catch (_) {}
+      rmaCases = getSeedDemoCases();
+      saveDemoCases();
+    }
+
+    function saveDemoCases() {
+      try { localStorage.setItem(STORAGE_KEY_DEMO, JSON.stringify(rmaCases)); } catch (_) {}
+    }
+
+    async function loadCases() {
+      if (appMode === 'live' && supabaseClient) {
+        try {
+          const { data, error } = await supabaseClient
+            .from('rma_cases')
+            .select('*')
+            .order('created_at', { ascending: false });
+          if (error) {
+            showErrorBanner(`Supabase read error: ${error.message}. Check that public.rma_cases and Open-Access SQL are applied.`);
+            return;
+          }
+          hideErrorBanner();
+          rmaCases = data || [];
+          renderAll();
+        } catch (err) {
+          showErrorBanner(`Network error loading from Supabase: ${err.message}`);
+        }
+      } else {
+        loadDemoCases();
+        renderAll();
+      }
+    }
+
+    async function updateStatus(id, newStatus) {
+      if (appMode === 'live' && supabaseClient) {
+        try {
+          const { error } = await supabaseClient
+            .from('rma_cases')
+            .update({ status: newStatus, updated_at: new Date().toISOString() })
+            .eq('id', id);
+          if (error) {
+            showErrorBanner(`Supabase update error: ${error.message}`);
+            return;
+          }
+          hideErrorBanner();
+        } catch (err) {
+          showErrorBanner(`Update failed: ${err.message}`);
+          return;
+        }
+      }
+      const item = rmaCases.find(c => c.id === id);
+      if (item) item.status = newStatus;
+      if (appMode === 'demo') saveDemoCases();
+      renderAll();
+      showToast(`Status updated to "${newStatus}"`, 'info');
+    }
+
+    async function deleteCase(id, rmaNumber) {
+      if (appMode === 'live' && supabaseClient) {
+        try {
+          const { error } = await supabaseClient.from('rma_cases').delete().eq('id', id);
+          if (error) {
+            showErrorBanner(`Supabase delete error: ${error.message}`);
+            return;
+          }
+          hideErrorBanner();
+        } catch (err) {
+          showErrorBanner(`Delete failed: ${err.message}`);
+          return;
+        }
+      }
+      rmaCases = rmaCases.filter(c => c.id !== id);
+      if (appMode === 'demo') saveDemoCases();
+      renderAll();
+      showToast(`Deleted ${rmaNumber}`, 'info');
+    }
+
+    async function handleFormSubmit(event) {
+      event.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      const rma_number = document.getElementById('input-rma').value.trim();
+      const serial_number = document.getElementById('input-serial').value.trim();
+      const model = document.getElementById('input-model').value.trim();
+      const channel = document.getElementById('input-channel').value;
+      const fault_reason = document.getElementById('input-fault').value;
+      const status = document.getElementById('input-status').value;
+      const notes = document.getElementById('input-notes').value.trim();
+
+      if (appMode === 'live' && supabaseClient) {
+        let photo_url = null;
+        if (uploadedFile) {
+          try {
+            const ext = (uploadedFile.name.split('.').pop() || 'jpg').toLowerCase();
+            const path = `${rma_number}-${Date.now()}.${ext}`;
+            const { error: upErr } = await supabaseClient.storage.from('rma-photos').upload(path, uploadedFile, { upsert: true });
+            if (upErr) {
+              showErrorBanner(`Storage upload error: ${upErr.message}. Ensure bucket "rma-photos" exists and allows anon uploads.`);
+              photo_url = uploadedDataUrl || null;
+            } else {
+              const { data: pubData } = supabaseClient.storage.from('rma-photos').getPublicUrl(path);
+              if (pubData && pubData.publicUrl) {
+                photo_url = pubData.publicUrl;
+              } else {
+                const { data: signedData } = await supabaseClient.storage.from('rma-photos').createSignedUrl(path, 3600);
+                photo_url = signedData ? signedData.signedUrl : (uploadedDataUrl || null);
+              }
+            }
+          } catch (_) {
+            photo_url = uploadedDataUrl || null;
+          }
+        }
+
+        try {
+          const { data, error } = await supabaseClient.from('rma_cases').insert({
+            rma_number, serial_number, model, channel, fault_reason, status, notes, photo_url
+          }).select().single();
+
+          if (error) {
+            showErrorBanner(`Supabase insert error: ${error.message}`);
+            btn.disabled = false;
+            btn.textContent = 'Save Return Case';
+            return;
+          }
+          hideErrorBanner();
+          rmaCases.unshift(data);
+        } catch (err) {
+          showErrorBanner(`Save failed: ${err.message}`);
+          btn.disabled = false;
+          btn.textContent = 'Save Return Case';
+          return;
+        }
+      } else {
+        rmaCases.unshift({
+          id: 'demo-' + Date.now(),
+          rma_number, serial_number, model, channel, fault_reason, status, notes,
+          created_at: new Date().toISOString(),
+          photo_url: uploadedDataUrl || createThumb(model.split(' ').slice(0, 2).join(' '), '#eff6ff', '#2563eb')
+        });
+        saveDemoCases();
+      }
+
+      btn.disabled = false;
+      btn.textContent = 'Save Return Case';
+      document.getElementById('new-return-form').reset();
+      clearPhotoPreview();
+      generateNextRmaNumber();
+      renderAll();
+      switchTab('dashboard');
+      showToast(`Saved ${rma_number}`, 'success');
+    }
+
+    // =========================================================================
+    // RENDERING, FILTERS, MODALS & CSV
+    // =========================================================================
+    function renderAll() {
+      updateKPIs();
+      renderTable();
+    }
+
+    function updateKPIs() {
+      const total = rmaCases.length;
+      const open = rmaCases.filter(c => c.status !== 'Done');
+      const aging = open.filter(c => getDaysOpen(c.created_at) > 7);
+      const completed = rmaCases.filter(c => c.status === 'Done');
+
+      document.getElementById('kpi-total').textContent = total;
+      document.getElementById('kpi-open').textContent = open.length;
+      document.getElementById('kpi-aging').textContent = aging.length;
+      document.getElementById('kpi-completed').textContent = completed.length;
+    }
+
+    function getFilteredCases() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const status = document.getElementById('filter-status').value;
+      const channel = document.getElementById('filter-channel').value;
+      return rmaCases.filter(c => {
+        const matchQ = !q ||
+          (c.rma_number || '').toLowerCase().includes(q) ||
+          (c.serial_number || '').toLowerCase().includes(q) ||
+          (c.model || '').toLowerCase().includes(q) ||
+          (c.fault_reason || '').toLowerCase().includes(q);
+        const matchS = status === 'ALL' || c.status === status;
+        const matchC = channel === 'ALL' || (c.channel || 'Open Distribution') === channel;
+        return matchQ && matchS && matchC;
+      });
+    }
+
+    function renderTable() {
+      const filtered = getFilteredCases();
+      const tbody = document.getElementById('rma-table-body');
+      const empty = document.getElementById('empty-state');
+      document.getElementById('table-count').textContent = `Showing ${filtered.length} of ${rmaCases.length} cases`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = filtered.map(c => {
+        const days = getDaysOpen(c.created_at);
+        const isAging = c.status !== 'Done' && days > 7;
+        const ageBadge = isAging
+          ? `<span class="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700"><span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>${days}d (Aging)</span>`
+          : `<span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">${days}d</span>`;
+
+        const sClass = statusStyles[c.status] || statusStyles['Received'];
+        const hasPhoto = Boolean(c.photo_url);
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition ${isAging ? 'bg-red-50/20' : ''}">
+            <td class="py-3 px-4">
+              <button type="button" onclick="openPhotoModal('${c.id}')"
+                class="px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${hasPhoto ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100' : 'border-slate-200 bg-slate-50 text-slate-400 cursor-default'}"
+                ${hasPhoto ? '' : 'disabled'}>
+                ${hasPhoto ? 'View' : 'None'}
+              </button>
+            </td>
+            <td class="py-3 px-4">
+              <div class="font-semibold text-slate-900">${c.rma_number}</div>
+              <div class="font-mono text-xs text-slate-500">${c.serial_number}</div>
+            </td>
+            <td class="py-3 px-4">
+              <div class="font-medium text-slate-900">${c.model}</div>
+              <span class="inline-block mt-0.5 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">${c.channel || 'Open Distribution'}</span>
+            </td>
+            <td class="py-3 px-4 text-slate-700">${c.fault_reason}</td>
+            <td class="py-3 px-4 whitespace-nowrap">${ageBadge}</td>
+            <td class="py-3 px-4">
+              <select onchange="updateStatus('${c.id}', this.value)"
+                class="rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer focus:outline-none ${sClass}">
+                <option value="Received" ${c.status === 'Received' ? 'selected' : ''}>Received</option>
+                <option value="Checking" ${c.status === 'Checking' ? 'selected' : ''}>Checking</option>
+                <option value="Sent to Supplier" ${c.status === 'Sent to Supplier' ? 'selected' : ''}>Sent to Supplier</option>
+                <option value="Done" ${c.status === 'Done' ? 'selected' : ''}>Done</option>
+              </select>
+            </td>
+            <td class="py-3 px-4 text-right">
+              <button type="button" onclick="deleteCase('${c.id}', '${c.rma_number}')"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition">
+                Delete
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function switchTab(tab) {
+      const dash = document.getElementById('view-dashboard');
+      const form = document.getElementById('view-new');
+      const tDash = document.getElementById('tab-dashboard');
+      const tForm = document.getElementById('tab-new');
+      if (tab === 'dashboard') {
+        dash.classList.remove('hidden'); form.classList.add('hidden');
+        tDash.className = 'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition bg-white text-slate-900 shadow-sm';
+        tForm.className = 'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+      } else {
+        dash.classList.add('hidden'); form.classList.remove('hidden');
+        tForm.className = 'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition bg-white text-slate-900 shadow-sm';
+        tDash.className = 'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+      }
+    }
+
+    function generateNextRmaNumber() {
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('input-rma').value = `RMA-2026-${rand}`;
+    }
+
+    function openScannerModal() {
+      const m = document.getElementById('scanner-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function closeScannerModal() {
+      const m = document.getElementById('scanner-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    function applySimulatedScan() {
+      const s = sampleScans[scanIndex % sampleScans.length];
+      scanIndex++;
+      document.getElementById('input-serial').value = s.serial;
+      if (!document.getElementById('input-model').value.trim()) {
+        document.getElementById('input-model').value = s.model;
+      }
+      closeScannerModal();
+      showToast(`Scanned: ${s.serial}`, 'success');
+    }
+
+    function handlePhotoPreview(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      uploadedFile = file;
+      const reader = new FileReader();
+      reader.onload = e => {
+        uploadedDataUrl = e.target.result;
+        document.getElementById('photo-preview-img').src = uploadedDataUrl;
+        const w = document.getElementById('photo-preview-wrapper');
+        w.classList.remove('hidden'); w.classList.add('flex');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPhotoPreview() {
+      uploadedFile = null;
+      uploadedDataUrl = null;
+      document.getElementById('input-photo').value = '';
+      const w = document.getElementById('photo-preview-wrapper');
+      w.classList.add('hidden'); w.classList.remove('flex');
+    }
+
+    async function openPhotoModal(id) {
+      const item = rmaCases.find(c => c.id === id);
+      if (!item || !item.photo_url) return;
+
+      let imgSrc = item.photo_url;
+      if (appMode === 'live' && supabaseClient && !item.photo_url.startsWith('data:') && !item.photo_url.startsWith('http')) {
+        const { data, error } = await supabaseClient.storage.from('rma-photos').createSignedUrl(item.photo_url, 3600);
+        if (!error && data && data.signedUrl) imgSrc = data.signedUrl;
+      }
+
+      document.getElementById('modal-title').textContent = `${item.rma_number} — ${item.model}`;
+      document.getElementById('modal-subtitle').textContent = `${item.serial_number} • ${item.fault_reason}`;
+      document.getElementById('modal-img').src = imgSrc;
+      document.getElementById('modal-notes').textContent = `Notes: ${item.notes || 'No notes recorded.'}`;
+      const m = document.getElementById('photo-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function closePhotoModal() {
+      const m = document.getElementById('photo-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    function exportToCSV() {
+      const rowsData = getFilteredCases();
+      const headers = ['RMA Number', 'Serial / IMEI', 'Model', 'Channel', 'Fault Reason', 'Status', 'Days Open', 'Notes'];
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [
+        headers.map(esc).join(','),
+        ...rowsData.map(c => [
+          c.rma_number, `="${c.serial_number}"`, c.model, c.channel || 'Open Distribution', c.fault_reason, c.status,
+          getDaysOpen(c.created_at), (c.notes || '').replace(/\r?\n/g, ' ')
+        ].map(esc).join(','))
+      ].join('\n');
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `TrackRMA_OpenAccess_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Exported filtered CSV report', 'success');
+    }
+
+    function showToast(msg, type = 'success') {
+      const c = document.getElementById('toast-container');
+      const t = document.createElement('div');
+      const cls = type === 'error' ? 'bg-red-600' : type === 'info' ? 'bg-blue-600' : 'bg-slate-900';
+      t.className = `toast-enter pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white ${cls}`;
+      t.textContent = msg;
+      c.appendChild(t);
+      setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 250); }, 2800);
+    }
+
+    // Immediate open-access boot
+    (async function boot() {
+      generateNextRmaNumber();
+      const { url, key } = getSavedConfig();
+      if (url && key) {
+        supabaseClient = buildClient(url, key);
+        appMode = 'live';
+        updateModeUI();
+        await loadCases();
+      } else {
+        appMode = 'demo';
+        updateModeUI();
+        loadDemoCases();
+        renderAll();
+      }
+    })();
+  </script>
+</body>
+</html>
